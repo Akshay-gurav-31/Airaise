@@ -55,3 +55,12 @@ def test_panel_renderers_do_not_drop_records_for_fixture_sizes():
     assert "const fore=(g.forecast||[]).slice(0,24)" not in page
     assert "rows.map((r,i)" in page
     assert "stations.map(report)" in page
+
+
+def test_work_panel_spacing_and_wrapping_guards():
+    page = dashboard_page()
+    assert ".work-card{\n  display:flex;" in page
+    assert "  gap:16px;" in page
+    assert "padding:0 0 8px" in page
+    assert "class=\"hourly-label\"" in page
+    assert "overflow-wrap:anywhere" in page
