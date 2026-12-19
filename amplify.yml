@@ -1,0 +1,10 @@
+version: 1
+frontend:
+  phases:
+    build:
+      commands:
+        - node scripts/build-frontend.mjs
+  artifacts:
+    baseDirectory: amplify-dist
+    files:
+      - '**/*'
