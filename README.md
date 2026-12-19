@@ -1,80 +1,189 @@
 # Airaise
 
-Decision support for choosing a **practice ground and start time** during winter smog. It is not a medical
-safety tool: the 60 µg/m³ level is a project screening rule, not clearance.
+<p align="center">
+  <img src="web/logo.png" alt="Airaise logo" width="420">
+</p>
 
-## Product experience
-- Responsive operations-style dashboard with location search, forecast-availability filters, live refresh, map view, KPI strip, ranked ground/time comparison, station freshness and explicit location-verification status.
-- Saved UI state is not required for a decision; filters never alter the underlying forecast calculations.
-- The dashboard uses live providers only. If a forecast is unavailable, it shows an unavailable message.
-- The ground comparison shows each returned station's PM2.5, distance and exact last report time in the ground's time zone. Readings older than three hours remain visible and are labelled. A station within 5 km is marked nearby. Readings from 5 to 25 km are marked distant.
-- Search for a ground and choose **Save this ground**. After saving two or more, choose **Compare saved grounds**. Use **Places** to enter exact coordinates or pick a point on the map.
+<p align="center"><strong>Live air-quality decision support for outdoor practice planning.</strong></p>
 
-## Backend and evidence controls
-- AWS ingestion stores station identity, ground, distance, coordinates, pollutant, source and observation timestamp. The sort key includes station identity plus timestamp to prevent concurrent stations overwriting each other.
-- AWS and local validation use a 30-minute matching tolerance, a 25 km maximum station distance, one-to-one nearest-time matching, matured forecasts only, and a 30-pair minimum before MAE/RMSE/bias are exposed.
-- Unknown station distance is not treated as zero distance. Unattributed readings are excluded from validation.
-- API rejects unsupported practice durations, uses generic client errors and logs technical details server-side. API Gateway throttling and configurable CORS origin are included in the SAM template.
+Airaise helps a campus sports team compare practice grounds and future start times during poor winter air quality. It combines Open-Meteo forecast guidance with clearly separated OpenAQ station evidence and optional OpenWeather context. The application is live-data only. It never turns missing data into a clean-air result and it is not medical advice or medical clearance.
 
-## How it decides
-- **Forecast ranks, stations inform.** Open-Meteo hourly PM2.5 (gridded model) ranks options. OpenAQ station
-  measurements are shown separately (name, distance, pollutant, value, time, age), flag stale or disagreeing data,
-  and feed validation. They do not alter the ranking.
-- **Correct windows.** A d-hour window needs d+1 consecutive hourly points (2 h = 3 points, mean of the three);
-  gaps break the window. Only windows starting after "now" within 06:00–18:00 IST are considered.
-- **Ground × time ranking.** Every (ground, start time) pair is ranked together by forecast mean.
-- **Neutral outcomes:** `LOWEST_FORECAST_WINDOW`, `NO_WINDOW_BELOW_SCREENING`, `NO_DATA`. Missing data is never
-  treated as clean air. The language model (optional Strands agent) only explains the result; it predicts nothing.
-- **Validation:** forecasts (future targets only) are stored with ground, station, distance and timestamps; error
-  metrics appear only after ≥30 matched pairs, with station count and date range. Otherwise "insufficient data".
+## Dashboard preview
 
-## Add your own location
+![Airaise dashboard preview](docs/dashboard-preview.png)
 
-Use the search box at the top of the dashboard to enter a city or postal code, for example `Pune`, `416115` or `10001`. A six-digit code is treated as an Indian PIN and a five-digit code as a US ZIP. For other countries, include the two-letter country code, for example `FR 75001`. Postal coverage depends on the provider. Select a suggestion when a PIN covers multiple localities or only a district centre can be found. Postal coordinates are approximate.
+## What the project solves
 
-Choose **Enter coordinates** to save a name and coordinates or pick a point on the map. Up to five locations are saved in the current browser. Adding one selects it in the forecast chart when data is available. Open the same dialog to remove a saved location.
+Air-quality decisions are difficult when forecasts are modelled at a grid point but physical stations are sparse, distant, stale, or reporting at different times. Airaise keeps those signals separate and makes their limitations visible:
 
-Indian PIN records come from the community-run [India Postal PIN Code API](https://api.postalpincode.in/pincode/110001) and are matched to [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api). Other postal lookups use [Zippopotam.us](https://docs.zippopotam.us/). A US ZIP+4 is resolved to its five-digit area.
+- Forecast windows rank available practice options by modelled PM2.5.
+- Station observations show source, station identity, distance, pollutant, value, and report age.
+- Locations can be entered as a city, Indian PIN, US ZIP, country-qualified postal code, device location, map point, or exact coordinates.
+- Saved locations can be reviewed individually or compared together.
+- Unavailable data is shown explicitly instead of being replaced with simulated values.
 
-Live forecasts use Open-Meteo model estimates. OpenAQ station observations appear separately when a configured key and nearby coverage are available. Location coordinates are sent to the live providers to retrieve data. Results are reused for up to five minutes, while **Refresh data** requests a fresh update.
+## Key features
 
-Set `OPENWEATHERMAP_API_KEY` in `.env` to show OpenWeather current weather, current air estimates and the hourly pollution forecast alongside the Open-Meteo outlook. OpenWeather values are labelled separately and do not change the Open-Meteo window ranking. An unrecognized key or unavailable provider is reported in the dashboard. The SAM template accepts `OpenWeatherMapApiKey` at deployment.
+- Live Open-Meteo hourly PM2.5 forecasts.
+- Optional OpenAQ station observations and OpenWeather weather and air-pollution context.
+- Practice durations of one, two, or three hours.
+- Daylight screening from 06:00 to 18:00 local time.
+- Search, GPS location, map selection, saved places, and saved-place comparison.
+- Responsive three-panel dashboard with independently scrollable content areas.
+- Station freshness labels, distance labels, provider status, and location verification notes.
+- AWS ingestion, DynamoDB history, scheduled validation, API Gateway throttling, and configurable CORS.
 
-## Run
-    pip install -r requirements.txt
-    python -m pytest -q tests
-    python local_server.py             # http://127.0.0.1:8000
-Live data needs internet. Set `OPENAQ_API_KEY` for station data. Older readings remain visible with their report times and age.
+## Decision model
 
-To check an actual provider response for a campus, run `python scripts/check-live.py --ground "IIT Patna (Bihta)"`. The check prints the forecast status, station distances and report times. It exits with code 2 when no forecast is available.
+The decision engine is deterministic. For a duration of `d` hours, a valid window requires `d + 1` consecutive hourly forecast points. Gaps break a window. Every ground and start-time pair is ranked together by its forecast mean. OpenAQ observations inform evidence and validation, but they do not alter the forecast ranking.
 
-## AWS and Amplify Hosting
+The API returns one of these outcomes:
 
-1. Build and deploy the backend using AWS SAM. On Windows, run `sam build --use-container` with Docker running, followed by `sam deploy --guided` from the project root. Set the OpenAQ and OpenWeather parameters if you have those provider keys.
-2. Copy the `AdviceUrl` output from the deployed stack. In Amplify Hosting, connect this repository and set the build environment variable `CAW_API_BASE` to that full HTTPS URL, ending in `/advice`.
-3. Amplify uses `amplify.yml` to build the public frontend in `amplify-dist`. The build stops if the API URL is missing. Only the HTML, configuration, poster and optimized background video are published.
-4. The EventBridge schedule invokes the ingestion Lambda every 30 minutes. DynamoDB holds the latest ground snapshots and the forecast and station history. The API uses recent snapshots and falls back to live providers when a snapshot is unavailable or older than 90 minutes. Refresh requests live data.
-5. The scheduled job stores validation metrics for the last seven days. At least 30 unique matched observations are required before error figures appear. The first scheduled run can take up to 30 minutes after deployment.
+- `LOWEST_FORECAST_WINDOW`: at least one valid future window is available.
+- `NO_WINDOW_BELOW_SCREENING`: valid windows exist, but all exceed the project screening level.
+- `NO_DATA`: a valid forecast window is unavailable.
 
-For a manual Amplify deployment, set `CAW_API_BASE` in your shell, run `node scripts/build-frontend.mjs`, and zip the **contents** of `amplify-dist` for upload. AWS documents [build settings](https://docs.aws.amazon.com/amplify/latest/hosting/userguide/build-settings.html) and [manual deployments](https://docs.aws.amazon.com/amplify/latest/hosting/userguide/manual-deploys.html).
+The 60 micrograms per cubic metre value is a project screening rule. It is not a health threshold or a safety guarantee.
 
-For the reproducible AWS CLI/SAM/Amplify agent workflow, architecture, cost
-guardrails and verification commands, see [`docs/aws-deployment.md`](docs/aws-deployment.md).
+## Data and providers
 
-Station lookup returns readings from up to eight of the nearest PM2.5 locations within 25 km. Older reports and incomplete lookups are labelled. The 5 km and three-hour labels are project comparison rules and do not establish local conditions or medical clearance.
+| Provider | Purpose | Required |
+| --- | --- | --- |
+| Open-Meteo | Hourly forecast model and geocoding | Yes for live forecasts |
+| OpenAQ | Nearby measured PM2.5 station observations | Optional API key |
+| OpenWeather | Current weather, air pollution, hourly pollution forecast, reverse city lookup, and map tiles | Optional API key |
+| OpenStreetMap and CARTO | Interactive map tiles | No account in the application |
+| India Postal PIN API and Zippopotam.us | Postal-code lookup | No account in the application |
 
-## Known limits
-- **Ground coordinates are not surveyed.** `core/grounds.py` marks each as approximate/unverified; confirm every
-  one on the map link. The earlier "NIT Patna Sports Ground" point (Bihta) was wrong; NIT Patna's main campus is on
-  Ashok Rajpath, and IIT Patna is at Bihta. Both are now separate, approximate entries.
-- Station coverage varies. Check the live provider response for each ground and review report times.
-- Accuracy requires sufficient matched historical observations. The dashboard reports insufficient data until the minimum is met.
-- Exact practice-ground coordinates remain unverified/approximate. Do not describe a result as a verified venue recommendation until each exact practice area is confirmed and marked `verified` in `core/grounds.py`.
-- `WebOrigin` defaults to `*` for first-run convenience. Set it to the exact HTTPS dashboard origin before hosting; CORS is not authentication. Add an authorizer, WAF, alarms and production monitoring before public production use.
-- SAM CLI is required to validate and deploy the template. Never commit `.env`; rotate any key that was shared.
+Provider responses are labelled in the dashboard. Station observations older than three hours remain visible but are labelled as stale. Stations farther than five kilometres are labelled distant, and stations beyond 25 kilometres are excluded from station comparison and validation.
 
-## Upgrade notes — Advanced build
-- Added ground search, forecast/verified/saved filters, persistent saved-ground favourites, operational KPI strip, improved responsive layouts, keyboard focus styles and reduced-motion support.
-- Added explicit provisional-location status to rankings and dashboard; unverified coordinates are never described as verified venues.
-- Physical station evidence includes sensor identity and observation timestamps.
-- Harmonised local and AWS validation rules and added regression tests for duplicate observation matching and missing-distance exclusion.
+## Architecture
+
+```text
+Browser
+  |
+  +-- Local server, or Amplify static hosting
+  |
+  +-- API Gateway HTTP API
+        |
+        +-- ApiFn Lambda --> DynamoDB snapshots and history
+        |                 \-> live provider fallback
+        |
+        +-- EventBridge every 30 minutes --> IngestFn Lambda --> DynamoDB
+```
+
+The production backend is defined in [`template.yaml`](template.yaml). Amplify Hosting is used only for the static frontend. The existing SAM backend remains responsible for Lambda, API Gateway, DynamoDB, and EventBridge.
+
+## Technology stack
+
+- Python 3.12 for Lambda and the local server.
+- Vanilla HTML, CSS, and JavaScript for the frontend.
+- AWS SAM, Lambda, API Gateway HTTP API, DynamoDB, and EventBridge.
+- Amplify Hosting for the static frontend build.
+- Leaflet for the interactive map.
+- Open-Meteo, OpenAQ, OpenWeather, OpenStreetMap, CARTO, India Postal PIN API, and Zippopotam.us.
+- Pytest for automated tests.
+
+## Repository layout
+
+```text
+core/                 Decision engine, providers, locations, scoring, and evidence
+handlers/             Lambda handlers for the API and scheduled ingestion
+scripts/              Frontend build and live-provider diagnostic tools
+tests/                Regression and behavior tests
+web/                  Frontend HTML, icons, logo, poster, and background video
+template.yaml         AWS SAM infrastructure definition
+amplify.jsonc         Amplify static-hosting build configuration
+amplify.yml           Amplify build settings compatibility file
+docs/aws-deployment.md
+                      Reproducible AWS deployment and verification guide
+```
+
+## Local installation
+
+Requirements:
+
+- Python 3.12 or newer.
+- Node.js for the frontend build script.
+- Internet access for live provider calls.
+
+Create an environment and install the runtime and test dependencies:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+Create a local `.env` file when provider keys are needed. Never commit it:
+
+```dotenv
+OPENAQ_API_KEY=
+OPENWEATHERMAP_API_KEY=
+CAW_EVAL_DB=data/evaluation.sqlite3
+```
+
+Open-Meteo forecast functionality does not require a key. OpenAQ station evidence and OpenWeather features require their respective keys.
+
+## Run locally
+
+Start the live local server from the repository root:
+
+```powershell
+python local_server.py
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The local server exposes the same live-only behavior used by the dashboard and serves the background assets with byte-range support.
+
+To inspect a live provider response for a ground:
+
+```powershell
+python scripts/check-live.py --ground "IIT Patna (Bihta)"
+```
+
+The diagnostic prints forecast availability, station distances, provider status, and report times. It exits with status `2` when no forecast is available.
+
+## Test and verification
+
+Run the complete test suite:
+
+```powershell
+python -m pytest -q tests
+```
+
+The tests cover scoring, forecast windows, postal lookup behavior, device location, station comparison, evaluation matching, scheduled ingestion, local HTTP behavior, hosting configuration, and dashboard panel layout. `core/data_demo.py` remains only as a labelled test fixture; the live application does not use it.
+
+## AWS and Amplify deployment
+
+The reproducible deployment guide is [`docs/aws-deployment.md`](docs/aws-deployment.md). The short workflow is:
+
+```powershell
+sam validate --lint
+sam build --use-container
+sam deploy --guided
+```
+
+After the SAM stack is deployed, set the Amplify build variable `CAW_API_BASE` to the stack `AdviceUrl` ending in `/advice`. The frontend build is:
+
+```powershell
+$env:CAW_API_BASE = "https://<api-id>.execute-api.<region>.amazonaws.com/advice"
+node scripts/build-frontend.mjs
+```
+
+The build publishes only the frontend HTML, generated API configuration, logo and icon assets, poster, and optimized background video. Provider keys and AWS credentials must remain outside the repository.
+
+## Production considerations
+
+- Replace the SAM `WebOrigin` wildcard with the exact hosted dashboard origin.
+- Keep provider credentials in deployment parameters or a managed secret workflow.
+- Add authentication, monitoring, alarms, and a WAF before exposing a public production API.
+- Review every practice-ground coordinate. Coordinates shipped in `core/grounds.py` are approximate and unverified.
+- Review official local air-quality guidance before outdoor activity. Airaise is decision support, not a medical or emergency service.
+
+## Documentation
+
+- [AWS deployment guide](docs/aws-deployment.md)
+- [SAM template](template.yaml)
+- [Frontend build script](scripts/build-frontend.mjs)
+- [Version notes](VERSION.md)

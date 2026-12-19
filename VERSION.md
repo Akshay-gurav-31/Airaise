@@ -1,4 +1,4 @@
-# Airaise — Advanced Build
+# Airaise Advanced Build
 
 Version: 2.0.0
 
@@ -13,11 +13,10 @@ Highlights:
 - API duration validation, generic error responses, API Gateway CORS configuration and throttling.
 
 Verification performed in this environment:
-- `python -m pytest -q`: 19 passed.
-- `python -m compileall -q core handlers agent local_server.py`: passed.
+- `python -m pytest -q tests`: passed.
+- `python -m compileall -q core handlers local_server.py`: passed.
 - Frontend inline JavaScript syntax check with Node.js: passed.
 
 Not verified here:
-- `sam validate --lint` and an actual AWS deployment (SAM CLI is not installed in this environment).
-- Live Open-Meteo/OpenAQ connectivity and real station coverage.
-- Exact practice-ground coordinates; these remain approximate/unverified until confirmed by the project owner.
+- An actual AWS deployment and live Open-Meteo/OpenAQ connectivity.
+- Exact practice-ground coordinates; these remain approximate and unverified until confirmed by the project owner.

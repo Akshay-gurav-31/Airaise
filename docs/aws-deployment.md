@@ -78,9 +78,8 @@ node --version
 aws sts get-caller-identity
 ```
 
-The current workstation did not have AWS CLI or SAM CLI available during the
-repository review, so deployment cannot be safely executed until those tools
-are installed and an AWS login is configured.
+If either tool is unavailable on a new workstation, install it before
+deployment and verify the AWS identity with `aws sts get-caller-identity`.
 
 ## 1. Deploy the existing SAM backend
 
