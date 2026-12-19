@@ -1,0 +1,119 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Airaise — live air-quality and weather decision support
+Parameters:
+ OpenAQApiKey:
+  Type: String
+  NoEcho: true
+  Default: ''
+  Description: Optional OpenAQ v3 API key. Leave blank to use Open-Meteo model forecasts only.
+ OpenWeatherMapApiKey:
+  Type: String
+  NoEcho: true
+  Default: ''
+  Description: Optional OpenWeather API key for weather and air pollution data.
+ WebOrigin:
+  Type: String
+  Default: '*'
+  Description: Set this to the exact HTTPS origin of the hosted dashboard before production.
+ MonitoredLocations:
+  Type: String
+  Default: '[]'
+  Description: Optional JSON list of up to five named locations with latitude and longitude for scheduled collection.
+Globals:
+ Function:
+  Runtime: python3.12
+  Timeout: 45
+  MemorySize: 512
+  Environment:
+   Variables:
+    TABLE: !Ref Data
+    OPENAQ_API_KEY: !Ref OpenAQApiKey
+    OPENWEATHERMAP_API_KEY: !Ref OpenWeatherMapApiKey
+    WEB_ORIGIN: !Ref WebOrigin
+    CAW_MONITORED_LOCATIONS: !Ref MonitoredLocations
+Resources:
+ Data:
+  Type: AWS::DynamoDB::Table
+  Properties:
+   BillingMode: PAY_PER_REQUEST
+   AttributeDefinitions:
+    - {AttributeName: pk, AttributeType: S}
+    - {AttributeName: sk, AttributeType: S}
+   KeySchema:
+    - {AttributeName: pk, KeyType: HASH}
+    - {AttributeName: sk, KeyType: RANGE}
+   TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+ IngestFn:
+  Type: AWS::Serverless::Function
+  Metadata:
+   BuildMethod: makefile
+  Properties:
+   CodeUri: .
+   Handler: handlers.ingest.handler
+   Timeout: 90
+   Policies:
+    - DynamoDBCrudPolicy: {TableName: !Ref Data}
+   Events:
+    Every30Minutes:
+     Type: Schedule
+     Properties: {Schedule: rate(30 minutes), Enabled: true}
+ ApiFn:
+  Type: AWS::Serverless::Function
+  Metadata:
+   BuildMethod: makefile
+  Properties:
+   CodeUri: .
+   Handler: handlers.api.handler
+   Timeout: 90
+   Environment:
+    Variables: {TABLE: !Ref Data, CAW_EVAL_DB: /tmp/evaluation.sqlite3}
+   Policies:
+    - DynamoDBReadPolicy: {TableName: !Ref Data}
+   Events:
+    Advice:
+     Type: HttpApi
+     Properties:
+      Path: /advice
+      Method: GET
+      ApiId: !Ref HttpApi
+    LocationSearch:
+     Type: HttpApi
+     Properties:
+      Path: /locations/search
+      Method: GET
+      ApiId: !Ref HttpApi
+    LocationReverse:
+     Type: HttpApi
+     Properties:
+      Path: /locations/reverse
+      Method: GET
+      ApiId: !Ref HttpApi
+    Health:
+     Type: HttpApi
+     Properties:
+      Path: /health
+      Method: GET
+      ApiId: !Ref HttpApi
+    WeatherTiles:
+     Type: HttpApi
+     Properties:
+      Path: /ow-tile/{proxy+}
+      Method: GET
+      ApiId: !Ref HttpApi
+ HttpApi:
+  Type: AWS::Serverless::HttpApi
+  Properties:
+   CorsConfiguration:
+    AllowOrigins: [!Ref WebOrigin]
+    AllowMethods: [GET, OPTIONS]
+    AllowHeaders: [content-type]
+   DefaultRouteSettings:
+    ThrottlingBurstLimit: 20
+    ThrottlingRateLimit: 10
+Outputs:
+ AdviceUrl:
+  Description: GET live advice endpoint
+  Value: !Sub 'https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/advice'
+ TableName:
+  Value: !Ref Data
