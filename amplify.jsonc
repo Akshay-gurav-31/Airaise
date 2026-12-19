@@ -1,0 +1,9 @@
+{
+  // Amplify Hosting is used only for the static frontend. The existing SAM
+  // stack remains the backend of record for Lambda, DynamoDB and EventBridge.
+  "name": "airaise",
+  "deploy": {
+    "build": "node scripts/build-frontend.mjs",
+    "output_directory": "amplify-dist"
+  }
+}

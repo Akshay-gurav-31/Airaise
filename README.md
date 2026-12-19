@@ -58,6 +58,9 @@ To check an actual provider response for a campus, run `python scripts/check-liv
 
 For a manual Amplify deployment, set `CAW_API_BASE` in your shell, run `node scripts/build-frontend.mjs`, and zip the **contents** of `amplify-dist` for upload. AWS documents [build settings](https://docs.aws.amazon.com/amplify/latest/hosting/userguide/build-settings.html) and [manual deployments](https://docs.aws.amazon.com/amplify/latest/hosting/userguide/manual-deploys.html).
 
+For the reproducible AWS CLI/SAM/Amplify agent workflow, architecture, cost
+guardrails and verification commands, see [`docs/aws-deployment.md`](docs/aws-deployment.md).
+
 Station lookup returns readings from up to eight of the nearest PM2.5 locations within 25 km. Older reports and incomplete lookups are labelled. The 5 km and three-hour labels are project comparison rules and do not establish local conditions or medical clearance.
 
 ## Known limits

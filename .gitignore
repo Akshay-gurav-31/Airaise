@@ -6,3 +6,6 @@ __pycache__/
 data/*.sqlite3
 .aws-sam/
 amplify-dist/
+.amplify/
+amplify.local.json
+.secrets/
