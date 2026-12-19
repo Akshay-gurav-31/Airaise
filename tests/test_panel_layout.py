@@ -41,6 +41,7 @@ def test_work_panels_have_independent_scroll_regions():
     assert "max-height:calc(100dvh - 250px)" in page
     assert "overflow-y:auto" in page
     assert "min-height:0" in page
+    assert "position:sticky" in page
 
 
 def test_panel_renderers_do_not_drop_records_for_fixture_sizes():
